@@ -10,7 +10,8 @@ A small JavaScript client for the MemberPress REST API. Read and update members 
 ## What you need
 
 - **Node.js 18** or newer. The SDK has no other dependencies.
-- **MemberPress with the Developer Tools add-on.** It comes with the [Scale plan](https://memberpress.com/docs/overview-of-using-the-developer-tools/).
+- **MemberPress with the [Developer Tools add-on](https://memberpress.com/docs/overview-of-using-the-developer-tools/).**
+- **A site with `https`.** The SDK refuses plain `http`, as the key could be read on the way. Only `localhost` may use it.
 - **Permalinks** set to anything but "Plain", under Settings > Permalinks.
 - **Your API key,** from MemberPress > Developer > REST API.
 
@@ -103,7 +104,7 @@ Your site lists them all, with their fields, under MemberPress > Developer > RES
 
 ## When something goes wrong
 
-An answer that is not a success throws a `MemberPressError`, with the HTTP `status` and a `code`:
+An answer that is not a success throws a `MemberPressError`, with the HTTP `status` and a `code`. So does no answer at all, with the code `no_answer`:
 
 ```javascript
 const { MemberPressError } = require('memberpress-sdk');
@@ -127,7 +128,8 @@ try {
 | `mp_no_records_found` | The id. The API sends this with status 500, not 404. |
 | `not_cancelled` | The site did not cancel the subscription. Its payment method may be gone. |
 | A `TypeError` | The message names the filter, field or id to correct. Nothing was sent. |
-| A `TimeoutError` | The site took over 30 seconds. Set `timeout`, in milliseconds. |
+| `no_answer` | The site's address, and that the site is up. The line broke before the answer was in, so **a change may have been made:** look before you send it again. |
+| A `TimeoutError` | The site took over 30 seconds. Set `timeout`, in milliseconds. Here too a change may have been made. |
 
 ## Coming from version 1
 

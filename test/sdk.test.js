@@ -21,6 +21,12 @@ before(async () => {
       const call = `${request.method} ${path}`;
       asked.push({ call, headers: request.headers, body: body && JSON.parse(body) });
       const found = answers[call];
+      if (found === 'cut') return request.socket.destroy();
+      if (found === 'cut inside') {
+        response.writeHead(200, { 'Content-Length': 100 });
+        response.write('{"id":');
+        return setTimeout(() => request.socket.destroy(), 20);
+      }
       const { status = 200, data, headers = {}, text, wait = 0 } = (typeof found === 'function' ? found() : found) ?? {
         status: 404,
         data: { code: 'rest_no_route', message: 'No route was found matching the URL and request method.' }
@@ -52,6 +58,24 @@ test('it needs a key and an address', () => {
   assert.throws(() => new MemberPressSDK({ apiKey: KEY, baseUrl: 'yoursite.com' }), /baseUrl/);
 });
 
+test('the key never goes over plain http, except on this computer', () => {
+  const at = (address) => new MemberPressSDK({ apiKey: KEY, baseUrl: address });
+  for (const address of [
+    'http://yoursite.com/wp-json/mp/v1', 'HTTP://yoursite.com', 'http://localhost.example.com', 'http://127.0.0.1.example.com',
+    'http://localhost@example.com', 'http://192.168.1.5', 'ftp://localhost', '//yoursite.com', '', null, 5
+  ]) {
+    assert.throws(() => at(address), /https/, String(address));
+  }
+  for (const address of [
+    'https://yoursite.com/wp-json/mp/v1', 'http://localhost/wp-json/mp/v1', 'http://localhost:8080', 'http://127.0.0.1:8080', 'http://[::1]:8080'
+  ]) {
+    assert.equal(at(`${address}/`).baseUrl, address);
+  }
+  const sdk = at('https://yoursite.com');
+  assert.throws(() => (sdk.baseUrl = 'http://yoursite.com'), /https/);
+  assert.equal(sdk.baseUrl, 'https://yoursite.com');
+});
+
 test('import works as well as require', async () => {
   const imported = await import('../src/index.js');
   assert.equal(imported.MemberPressSDK, MemberPressSDK);
@@ -69,6 +93,20 @@ test('it sends the key as a header, and never shows it', async (t) => {
   assert.deepEqual(lines, ['MemberPress SDK: GET members']);
   assert.ok(!JSON.stringify(sdk).includes(KEY));
   assert.ok(!require('node:util').inspect(sdk, { showHidden: true, depth: 9 }).includes(KEY));
+});
+
+test('the log and the errors leave out what was searched for', async (t) => {
+  const lines = [];
+  t.mock.method(console, 'log', (line) => lines.push(line));
+  const search = 'search=jane%40example.com';
+  answers[`GET members?${search}`] = { status: 301, headers: { Location: `https://www.example.com/members?${search}` }, text: '' };
+  await assert.rejects(client({ debug: true }).members.list({ search: 'jane@example.com' }), (error) => {
+    assert.equal(error.code, 'redirected');
+    assert.match(error.message, /to https:\/\/www\.example\.com\/members\. Set/);
+    return true;
+  });
+  assert.deepEqual(lines, ['MemberPress SDK: GET members']);
+  assert.deepEqual(calls(), [`GET members?${search}`]);
 });
 
 test('every kind can be listed and read', async () => {
@@ -97,6 +135,43 @@ test("a list by member never asks for everyone's rows", async () => {
   for (const nothing of [undefined, null, '', NaN]) {
     await assert.rejects(subscriptions.list({ member: 3, status: nothing }), /no value for the filter "status"/);
   }
+  assert.equal(asked.length, 2);
+});
+
+test('no filter takes a value that the API reads as no filter', async () => {
+  const filters = {
+    memberships: ['group'],
+    transactions: ['member', 'membership', 'coupon', 'subscription', 'status', 'gateway'],
+    subscriptions: ['member', 'membership', 'coupon', 'status', 'gateway'],
+    coupons: ['code'],
+    members: ['page', 'per_page', 'search', 'limit']
+  };
+  const words = ['status', 'gateway', 'code', 'search'];
+  for (const [kind, names] of Object.entries(filters)) {
+    for (const name of names) {
+      for (const value of [0, '0', false, true, ' ', '', null, undefined, NaN, {}, [], ...(words.includes(name) ? [] : [-1, 1.5, 'jane', '3 or 4'])]) {
+        await assert.rejects(client()[kind].list({ [name]: value }), TypeError, `${kind} ${name} ${String(value)}`);
+      }
+    }
+  }
+  assert.deepEqual(calls(), []);
+
+  answers['GET transactions?coupon=4&subscription=7&status=complete&gateway=abc-1'] = { data: [] };
+  answers['GET coupons?code=2027'] = { data: [] };
+  await client().transactions.list({ coupon: 4, subscription: '7', status: 'complete', gateway: 'abc-1' });
+  await client().coupons.list({ code: 2027 });
+  assert.equal(asked.length, 2);
+});
+
+test('filters come as a plain object, or not at all', async () => {
+  class Own {}
+  for (const filters of [null, 123, 'member=3', [], [3], new Map([['member', 3]]), new URLSearchParams('member=3'), Promise.resolve({ member: 3 }), new Own(), () => 3]) {
+    await assert.rejects(client().subscriptions.list(filters), /plain object/);
+  }
+  assert.deepEqual(calls(), []);
+  answers['GET subscriptions?member=3'] = { data: [] };
+  await client().subscriptions.list(Object.assign(Object.create(null), { member: 3 }));
+  await client().subscriptions.list(require('node:vm').runInNewContext('({ member: 3 })'));
   assert.equal(asked.length, 2);
 });
 
@@ -195,6 +270,31 @@ test('a page in place of JSON, and a redirect, are errors', async () => {
   await assert.rejects(client().members.list(), { code: 'not_json', status: 200 });
   await assert.rejects(client().members.create({ email: 'a@example.com' }), { code: 'redirected', status: 301 });
   assert.deepEqual(calls(), ['GET members', 'POST members']);
+});
+
+test('a line that breaks is an error of its own, as a change may have been made', async () => {
+  for (const how of ['cut', 'cut inside']) {
+    answers['POST members'] = how;
+    await assert.rejects(client().members.create({ email: 'a@example.com' }), (error) => {
+      assert.ok(error instanceof MemberPressError);
+      assert.equal(error.code, 'no_answer');
+      assert.match(error.message, /may have made it/);
+      assert.ok(error.cause instanceof Error);
+      return true;
+    });
+  }
+  assert.deepEqual(calls(), ['POST members', 'POST members']);
+  await assert.rejects(client().request('members', { method: 'NOT A METHOD' }), TypeError);
+  assert.equal(asked.length, 2);
+});
+
+test('no error repeats the key', async () => {
+  answers['GET members'] = { data: [] };
+  await client({ apiKey: `${KEY}\n` }).members.list();
+  assert.equal(asked[0].headers['memberpress-api-key'], KEY);
+  for (const apiKey of [`${KEY}\n2`, `${KEY} 2`, `${KEY}\u2026`, 5, ' ', '']) {
+    assert.throws(() => client({ apiKey }), (error) => error instanceof TypeError && !error.message.includes(KEY));
+  }
 });
 
 test('it stops waiting for a site that does not answer', async () => {
