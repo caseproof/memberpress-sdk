@@ -1,208 +1,140 @@
 # MemberPress SDK
 
 [![npm version](https://img.shields.io/npm/v/memberpress-sdk.svg)](https://www.npmjs.com/package/memberpress-sdk)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A JavaScript SDK for interacting with the MemberPress REST API. This SDK provides a simple and intuitive interface for accessing MemberPress functionality from Node.js and browser applications.
+A small JavaScript client for the MemberPress REST API. Read and update members and memberships, check who has access, and look up payments, from your own server.
 
-With the MemberPress SDK, you can manage members, access membership products, process transactions, and handle subscriptions programmatically through a clean, consistent API.
+> **Server side only.** The API key can read and change every member on your site. Never put it in a web page, a browser app or a mobile app: anyone who opens it could copy the key.
 
-## Installation
+## What you need
 
-### Node.js
+- **Node.js 18** or newer. The SDK has no other dependencies.
+- **MemberPress with the [Developer Tools add-on](https://memberpress.com/docs/overview-of-using-the-developer-tools/).**
+- **A site with `https`.** The SDK refuses plain `http`, as the key could be read on the way. Only `localhost` may use it.
+- **Permalinks** set to anything but "Plain", under Settings > Permalinks.
+- **Your API key,** from MemberPress > Developer > REST API.
+
+## Quick start
 
 ```bash
 npm install memberpress-sdk
 ```
 
-### Browser
+Keep the key out of your code, in an environment variable:
 
-```html
-<script src="path/to/memberpress-sdk.js"></script>
+```bash
+export MEMBERPRESS_API_KEY="your key"
+export MEMBERPRESS_BASE_URL="https://yoursite.com/wp-json/mp/v1"
 ```
 
-## Quick Start
-
 ```javascript
-// Import the SDK
 const { MemberPressSDK } = require('memberpress-sdk');
 
-// Initialize the SDK with your MemberPress API key
 const sdk = new MemberPressSDK({
-  apiKey: 'your-memberpress-api-key', // Found in MemberPress admin area
-  baseUrl: 'https://yoursite.com/wp-json/mp/v1',
-  debug: true // Optional
+  apiKey: process.env.MEMBERPRESS_API_KEY,
+  baseUrl: process.env.MEMBERPRESS_BASE_URL
 });
 
-// Use the SDK to interact with MemberPress
-async function getMemberships() {
-  try {
-    const memberships = await sdk.memberships.list();
-    console.log('Available memberships:', memberships);
-  } catch (error) {
-    console.error('Error fetching memberships:', error);
+async function main() {
+  for (const membership of await sdk.memberships.list()) {
+    console.log(membership.id, membership.title, membership.price);
   }
 }
 
-getMemberships();
+main();
 ```
 
-## Finding Your MemberPress API Key
+`import { MemberPressSDK } from 'memberpress-sdk'` works too.
 
-1. Log in to your WordPress admin dashboard
-2. Navigate to MemberPress → Settings → Developer Tools
-3. Look for the "API Keys" section
-4. You may need to generate a new API key if one doesn't exist
-5. Copy the API key to use with the SDK
+## What it can do
 
-## WordPress Configuration Requirements
-
-For the MemberPress REST API to function correctly:
-
-1. Your WordPress site must have permalinks set to anything other than "Plain"
-   - Go to Settings → Permalinks
-   - Select any option other than "Plain" (usually "Post name" is recommended)
-   - Save Changes
-
-2. The MemberPress REST API must be enabled
-   - Go to MemberPress → Settings → Developer Tools
-   - Ensure the REST API option is enabled
-
-## Features
-
-- **Members Management**: Create, retrieve, and update members
-- **Membership Access**: List memberships and check access rights
-- **Transaction Handling**: View transaction history and details
-- **Subscription Management**: List, retrieve, and cancel subscriptions
-- **Automatic Caching**: Responses are cached to improve performance
-- **Comprehensive Error Handling**: Detailed error information
-- **Debug Mode**: Optional logging for troubleshooting
-
-## API Reference
-
-### Initialization
+| | list | get | create | update | More |
+|---|---|---|---|---|---|
+| `members` | yes | yes | yes | yes | `checkAccess(memberId, membershipId)` |
+| `memberships` | yes | yes | yes | yes | |
+| `transactions` | yes | yes | | | |
+| `subscriptions` | yes | yes | | | `cancel(subscriptionId)` |
+| `coupons`, `groups`, `rules`, `reminders`, `events` | yes | yes | | | |
 
 ```javascript
-const sdk = new MemberPressSDK({
-  apiKey: 'your-memberpress-api-key',
-  baseUrl: 'https://yoursite.com/wp-json/mp/v1',
-  debug: false, // Optional, defaults to false
-  cacheTimeout: 300000 // Optional, defaults to 5 minutes (300000ms)
-});
-```
+// Does this member have this membership now?
+const { hasAccess } = await sdk.members.checkAccess(123, 456);
 
-### Members API
-
-```javascript
-// Create a new member
-const newMember = await sdk.members.create({
-  email: 'user@example.com',
-  firstName: 'John',
-  lastName: 'Doe'
+// The API needs a username as well as an email address.
+const member = await sdk.members.create({
+  email: 'jane@example.com',
+  username: 'jane',
+  first_name: 'Jane',
+  last_name: 'Doe'
 });
 
-// Get a member by ID
-const member = await sdk.members.get(memberId);
-
-// Update a member's status
-const updatedMember = await sdk.members.updateStatus(memberId, 'active');
-
-// List members with optional filters
-const members = await sdk.members.list({
-  limit: 10,
-  offset: 0,
-  status: 'active'
-});
-
-// Check if a member has access to a specific membership
-const access = await sdk.members.checkAccess(memberId, membershipId);
+// One member's active subscriptions
+const subscriptions = await sdk.subscriptions.list({ member: 123, status: 'active' });
 ```
 
-### Memberships API
+Fields and filters are in the [API reference](docs/api-reference.md), and there are three small programs in [examples](examples).
+
+### A list is one page
+
+Without `per_page`, the API gives the first 10 rows. To read them all:
 
 ```javascript
-// List all memberships
-const memberships = await sdk.memberships.list();
+async function listAll(kind) {
+  const all = [];
+  for (let page = 1; ; page++) {
+    const rows = await sdk[kind].list({ page, per_page: 50 });
+    all.push(...rows);
+    if (rows.length < 50) return all;
+  }
+}
 
-// Get a membership by ID
-const membership = await sdk.memberships.get(membershipId);
+const members = await listAll('members');
 ```
 
-### Transactions API
+### Not covered yet
+
+There are no calls of their own for deleting, refunds, expiring a subscription, courses, lessons, quizzes, assignments and webhooks, or for creating anything but members and memberships. `sdk.request()` can reach the API's other addresses:
 
 ```javascript
-// List transactions with optional filters
-const transactions = await sdk.transactions.list({
-  limit: 10,
-  status: 'complete'
-});
-
-// Get a transaction by ID
-const transaction = await sdk.transactions.get(transactionId);
+const coupon = await sdk.request('coupons/42', { method: 'PUT', body: { discount_amount: 20 } });
 ```
 
-### Subscriptions API
+Your site lists them all, with their fields, under MemberPress > Developer > REST API.
+
+## When something goes wrong
+
+An answer that is not a success throws a `MemberPressError`, with the HTTP `status` and a `code`. So does no answer at all, with the code `no_answer`:
 
 ```javascript
-// List subscriptions with optional filters
-const subscriptions = await sdk.subscriptions.list({
-  member_id: memberId,
-  status: 'active'
-});
+const { MemberPressError } = require('memberpress-sdk');
 
-// Get a subscription by ID
-const subscription = await sdk.subscriptions.get(subscriptionId);
-
-// Cancel a subscription
-const result = await sdk.subscriptions.cancel(subscriptionId);
-```
-
-## Error Handling
-
-The SDK throws errors for API failures. We recommend using try/catch blocks:
-
-```javascript
 try {
-  const result = await sdk.members.get(memberId);
-  // Process successful result
+  await sdk.members.get(123);
 } catch (error) {
-  if (error.message.includes('401')) {
-    console.error('Authentication failed. Check your API key.');
-  } else if (error.message.includes('404')) {
-    console.error('Resource not found. Check the ID.');
-  } else {
-    console.error('Unexpected error:', error);
-  }
+  if (!(error instanceof MemberPressError)) throw error;
+  if (error.status === 401) console.error('The API key is not right.');
+  else if (error.code === 'mp_no_records_found') console.error('There is no such member.');
+  else console.error(error.message);
 }
 ```
 
-## Browser Support
+| What you see | What to check |
+|---|---|
+| Status 401 | The key. Copy it again from MemberPress > Developer > REST API. |
+| `rest_no_route`, status 404 | Developer Tools is active, and `baseUrl` ends in `/wp-json/mp/v1`. |
+| `not_json` | Permalinks are not "Plain", and no login or security page stands in front of the site. |
+| `redirected` | `baseUrl` is the exact address of the site, with `https` and with or without `www`. |
+| `mp_no_records_found` | The id. The API sends this with status 500, not 404. |
+| `not_cancelled` | The site did not cancel the subscription. Its payment method may be gone. |
+| A `TypeError` | The message names the filter, field or id to correct. Nothing was sent. |
+| `no_answer` | The site's address, and that the site is up. The line broke before the answer was in, so **a change may have been made:** look before you send it again. |
+| A `TimeoutError` | The site took over 30 seconds. Set `timeout`, in milliseconds. Here too a change may have been made. |
 
-The SDK works in modern browsers and Node.js environments. For older browsers, you may need to use a polyfill for fetch.
+## Coming from version 1
 
-## Documentation
-
-For complete documentation, visit:
-
-- [Installation Guide](docs/installation.md)
-- [Quick Start Guide](docs/quickstart.md)
-- [API Reference](docs/api-reference.md)
-- [Examples](docs/examples.md)
-- [Troubleshooting Guide](docs/troubleshooting.md)
-- [Changelog](docs/changelog.md)
-
-## Support
-
-If you encounter any issues or have questions, please:
-
-1. Check the [Troubleshooting Guide](docs/troubleshooting.md)
-2. Search for similar issues in the [GitHub Issues](https://github.com/sethshoultes/memberpress-sdk/issues)
-3. Open a new issue if your problem persists
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
+See the [changelog](docs/changelog.md). Version 1's documentation filtered by `member_id`, which the API ignores: it answered with **every** member's rows. If your code cancels or changes what such a list gave it, check that code first.
 
 ## License
 
-MIT
+[MIT](LICENSE)

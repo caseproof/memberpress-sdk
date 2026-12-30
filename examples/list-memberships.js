@@ -1,40 +1,23 @@
-/**
- * Basic example showing how to use the MemberPress SDK to list memberships
- */
+'use strict';
 
-// Import the SDK
-const { MemberPressSDK } = require('../src/index');
+// List the site's memberships.
+// MEMBERPRESS_API_KEY=… MEMBERPRESS_BASE_URL=https://yoursite.com/wp-json/mp/v1 node examples/list-memberships.js
+const { MemberPressSDK } = require('../src/index.js');
 
-// Initialize the SDK with your MemberPress API key
 const sdk = new MemberPressSDK({
-  apiKey: 'your-memberpress-api-key', // Replace with your actual API key
-  baseUrl: 'https://yoursite.com/wp-json/mp/v1', // Replace with your WordPress site URL
-  debug: true // Enable debug logging
+  apiKey: process.env.MEMBERPRESS_API_KEY,
+  baseUrl: process.env.MEMBERPRESS_BASE_URL
 });
 
-// Function to list all available memberships
-async function listMemberships() {
-  try {
-    console.log('Fetching available memberships...');
-    const memberships = await sdk.memberships.list();
-    
-    console.log('Available Memberships:');
-    console.log('=====================');
-    
-    memberships.forEach(membership => {
-      console.log(`ID: ${membership.id}`);
-      console.log(`Name: ${membership.name}`);
-      console.log(`Price: $${membership.price}`);
-      console.log(`Billing Type: ${membership.billing_type}`);
-      console.log('---------------------');
-    });
-    
-    return memberships;
-  } catch (error) {
-    console.error('Error fetching memberships:', error.message);
-    return [];
+async function main() {
+  const memberships = await sdk.memberships.list({ per_page: 50 });
+  for (const { id, title, price, period, period_type } of memberships) {
+    const billed = period_type === 'lifetime' ? 'once' : `every ${period} ${period_type}`;
+    console.log(`${id}  ${title}: ${price}, ${billed}`);
   }
 }
 
-// Run the example
-listMemberships();
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});
