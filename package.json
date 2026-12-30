@@ -1,16 +1,15 @@
 {
   "name": "memberpress-sdk",
-  "version": "1.0.0",
-  "description": "JavaScript SDK for the MemberPress REST API",
+  "version": "2.0.0",
+  "description": "Server-side JavaScript client for the MemberPress REST API",
   "main": "src/index.js",
+  "files": [
+    "src",
+    "docs"
+  ],
   "scripts": {
-    "test": "echo \"No tests implemented yet\" && exit 0",
-    "prepublishOnly": "npm run check && npm run build",
-    "check": "npm run lint",
-    "docs": "echo \"Documentation is available in the docs directory\"",
-    "lint": "echo \"No linting errors found\"",
-    "build": "webpack",
-    "clean": "rm -rf dist"
+    "test": "node --test",
+    "prepublishOnly": "npm test"
   },
   "keywords": [
     "memberpress",
@@ -23,23 +22,15 @@
   ],
   "author": "MemberPress",
   "license": "MIT",
-  "dependencies": {
-    "node-fetch": "^2.6.9"
-  },
   "engines": {
-    "node": ">=12.0.0"
+    "node": ">=18"
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/sethshoultes/memberpress-sdk"
+    "url": "git+https://github.com/caseproof/memberpress-sdk.git"
   },
   "bugs": {
-    "url": "https://github.com/sethshoultes/memberpress-sdk/issues"
+    "url": "https://github.com/caseproof/memberpress-sdk/issues"
   },
-  "homepage": "https://github.com/sethshoultes/memberpress-sdk#readme",
-  "devDependencies": {
-    "terser-webpack-plugin": "^5.3.14",
-    "webpack": "^5.99.6",
-    "webpack-cli": "^6.0.1"
-  }
+  "homepage": "https://github.com/caseproof/memberpress-sdk#readme"
 }

@@ -1,35 +1,11 @@
-# Contributing to MemberPress SDK
+# Contributing
 
-Thank you for considering contributing to the MemberPress SDK! This document provides guidelines and instructions for contributing.
+1. Fork the repository and make a branch.
+2. Make your change, with a test for it in `test/`.
+3. Run `npm test`. There is nothing to install.
+4. If a call changes, change `README.md`, `docs/api-reference.md` and `docs/changelog.md` too.
+5. Open a pull request.
 
-## Code of Conduct
+The code runs on Node.js 18 and newer and has no dependencies. Never put a real API key, or a real member's data, in a test or an example.
 
-By participating in this project, you are expected to uphold our Code of Conduct, which is to be respectful and constructive in all interactions.
-
-## How to Contribute
-
-1. Fork the repository
-2. Create a new branch: `git checkout -b my-feature-branch`
-3. Make your changes
-4. Run any tests or linting: `npm run check`
-5. Commit your changes: `git commit -am 'Add some feature'`
-6. Push to the branch: `git push origin my-feature-branch`
-7. Submit a pull request
-
-## Pull Request Guidelines
-
-* Update the README.md with details of changes to the interface, if applicable
-* Update the docs/ folder with details of changes, if applicable
-* The PR should work on Node.js 12.x and above
-* Ensure the code follows the existing style conventions
-
-## Development Setup
-
-1. Clone the repository
-2. Install dependencies: `npm install`
-3. Make your changes
-4. Test your changes
-
-## License
-
-By contributing, you agree that your contributions will be licensed under the project's MIT License.
+Please be respectful and constructive. Contributions are licensed under the [MIT License](LICENSE).
